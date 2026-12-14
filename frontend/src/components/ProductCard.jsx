@@ -1,5 +1,4 @@
 import React from "react";
-import { Link } from "react-router-dom";
 import { MapPin, ArrowUpRight } from "lucide-react";
 import { getDistanceInKm, formatDistance } from "../utils/location";
 

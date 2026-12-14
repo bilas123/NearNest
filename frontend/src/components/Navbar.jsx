@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Menu, X, PlusCircle, ShoppingBag, Sun, Moon } from "lucide-react";
+import { Menu, X, PlusCircle, Sun, Moon } from "lucide-react";
 
 const NAV_ITEMS = ["Marketplace", "I Need This", "Rentals", "Donations"];
 

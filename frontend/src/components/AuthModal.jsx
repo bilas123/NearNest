@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X, Mail, Lock, User, MapPin, Eye, EyeOff, Loader2, ArrowLeft, RotateCw } from "lucide-react";
+import { apiFetch } from "../utils/api";
 
 const inputCls = "w-full pl-10 pr-3.5 py-2.5 bg-gray-50 dark:bg-gray-700/80 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white placeholder-gray-400 focus:outline-none focus:border-emerald-500 transition-all text-xs";
 const btnPrimary = "w-full py-3 bg-emerald-600 text-white rounded-xl text-xs font-semibold shadow-md hover:bg-emerald-700 active:scale-95 transition-all cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center space-x-2";
@@ -37,15 +38,6 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     onClose();
   };
 
-  const postAPI = async (url, body) => {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    });
-    return { res, data: await res.json() };
-  };
-
   const handleAuth = (data) => {
     if (data.token) localStorage.setItem("token", data.token);
     onAuthSuccess({
@@ -68,21 +60,11 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
 
     try {
       const endpoint = isSignUp ? "/api/auth/register" : "/api/auth/login";
-      const payload = isSignUp
+      const body = isSignUp
         ? { name: form.name.trim(), email: form.email.trim().toLowerCase(), password: form.password }
         : { email: form.email.trim().toLowerCase(), password: form.password };
 
-      const { res, data } = await postAPI(endpoint, payload);
-
-      if (!res.ok) {
-        if (res.status === 403) {
-          setSuccessMsg(data.message || "OTP code sent to your email.");
-          setStep("otp");
-          return;
-        }
-        throw new Error(data.message || "Authentication failed");
-      }
-
+      const data = await apiFetch(endpoint, { method: "POST", body });
       if (isSignUp) {
         setSuccessMsg(data.message || "OTP sent to your email!");
         setStep("otp");
@@ -90,7 +72,12 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
         handleAuth(data);
       }
     } catch (err) {
-      setError(err.message);
+      if (err.status === 403) {
+        setSuccessMsg(err.message || "OTP code sent to your email.");
+        setStep("otp");
+      } else {
+        setError(err.message);
+      }
     } finally {
       setLoading(false);
     }
@@ -103,11 +90,10 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     setLoading(true);
 
     try {
-      const { res, data } = await postAPI("/api/auth/verify-otp", {
-        email: form.email.trim().toLowerCase(),
-        otp: otp.trim(),
+      const data = await apiFetch("/api/auth/verify-otp", {
+        method: "POST",
+        body: { email: form.email.trim().toLowerCase(), otp: otp.trim() },
       });
-      if (!res.ok) throw new Error(data.message || "Invalid or expired OTP");
       handleAuth(data);
     } catch (err) {
       setError(err.message);
@@ -120,8 +106,7 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
     setError("");
     setLoading(true);
     try {
-      const { res, data } = await postAPI("/api/auth/resend-otp", { email: form.email.trim().toLowerCase() });
-      if (!res.ok) throw new Error(data.message || "Could not resend OTP");
+      await apiFetch("/api/auth/resend-otp", { method: "POST", body: { email: form.email.trim().toLowerCase() } });
       setSuccessMsg("Fresh OTP sent to your email!");
     } catch (err) {
       setError(err.message);

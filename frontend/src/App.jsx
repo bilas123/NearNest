@@ -7,7 +7,6 @@ import { ProductDetailsModal } from "./components/ProductDetailsModal";
 import { CreateListingModal } from "./components/CreateListingModal";
 import { AuthModal } from "./components/AuthModal";
 import { Footer } from "./components/Footer";
-import { mockNeeds } from "./data/mockNeeds";
 import { NeedsBoard } from "./components/NeedsBoard";
 import { CreateNeedModal } from "./components/CreateNeedModal";
 import { SellerProfileModal } from "./components/SellerProfileModal";
@@ -16,6 +15,7 @@ import { FloatingContact } from "./components/FloatingContact";
 import { NestBot } from "./components/NestBot";
 import { AdminModal } from "./components/AdminModal";
 import { getCurrentCoordinates, getDistanceInKm } from "./utils/location";
+import { apiFetch } from "./utils/api";
 
 const CATEGORIES = ["All", "Textbooks", "Electronics", "Vehicles", "Clothing", "Hostel Needs", "Rentals", "Donations"];
 
@@ -36,7 +36,7 @@ function SkeletonGrid() {
 function App() {
   const [products, setProducts] = useState([]);
   const [loadingProducts, setLoadingProducts] = useState(true);
-  const [needs, setNeeds] = useState(mockNeeds);
+  const [needs, setNeeds] = useState([]);
   const [activeTab, setActiveTab] = useState("marketplace"); // "marketplace" | "needs"
   const [activeCategory, setActiveCategory] = useState("All");
   const [searchTerm, setSearchTerm] = useState("");
@@ -59,25 +59,21 @@ function App() {
   }, [isDarkMode]);
 
   const loadCurrentUser = () => {
-    const token = localStorage.getItem("token");
-    if (!token) return Promise.resolve();
-
-    return fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
-      .then((res) => (res.ok ? res.json() : Promise.reject()))
+    if (!localStorage.getItem("token")) return Promise.resolve();
+    return apiFetch("/api/auth/me")
       .then((data) => {
-        if (data?.user) {
-          setCurrentUser({
-            id: data.user._id,
-            name: data.user.name,
-            email: data.user.email,
-            phone: data.user.phone || "",
-            address: data.user.address || "",
-            location: data.user.address || "College Campus / Local Area",
-            sellerRating: data.user.sellerRating || 0,
-            reviewCount: data.user.reviewCount || 0,
-            sellerTrades: data.user.sellerTrades || 0,
-          });
-        }
+        if (!data?.user) return;
+        setCurrentUser({
+          id: data.user._id,
+          name: data.user.name,
+          email: data.user.email,
+          phone: data.user.phone || "",
+          address: data.user.address || "",
+          location: data.user.address || "College Campus / Local Area",
+          sellerRating: data.user.sellerRating || 0,
+          reviewCount: data.user.reviewCount || 0,
+          sellerTrades: data.user.sellerTrades || 0,
+        });
       })
       .catch(() => {
         localStorage.removeItem("token");
@@ -85,41 +81,30 @@ function App() {
       });
   };
 
-  const loadProducts = () => {
-    return fetch("/api/products")
-      .then((r) => (r.ok ? r.json() : []))
+  const loadProducts = () =>
+    apiFetch("/api/products")
       .then((data) => {
         if (!Array.isArray(data)) return;
         setProducts(data);
-        setSelectedProduct((prev) => (prev ? data.find((p) => p._id === prev._id) || prev : null));
-        setSelectedSeller((prev) => (prev ? data.find((p) => p._id === prev._id) || prev : null));
+        setSelectedProduct((p) => (p ? data.find((x) => x._id === p._id) || p : null));
+        setSelectedSeller((s) => (s ? data.find((x) => x._id === s._id) || s : null));
       })
       .catch((e) => console.error("Product load error:", e.message));
-  };
 
-  // Refresh products and user profile after a new buyer review is submitted
   const refreshAfterReview = () => {
     loadProducts();
     loadCurrentUser();
   };
 
-  // Check auth session
-  useEffect(() => {
-    loadCurrentUser();
-  }, []);
+  useEffect(() => { loadCurrentUser(); }, []);
+  useEffect(() => { loadProducts().finally(() => setLoadingProducts(false)); }, []);
 
-  // Fetch catalog products
+  // Fetch community needs (includes Authorization header when logged in so offers & hasOffered persist)
   useEffect(() => {
-    loadProducts().finally(() => setLoadingProducts(false));
-  }, []);
-
-  // Fetch community needs
-  useEffect(() => {
-    fetch("/api/needs")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data) => Array.isArray(data) && data.length > 0 && setNeeds(data))
-      .catch(() => { });
-  }, []);
+    apiFetch("/api/needs")
+      .then((data) => Array.isArray(data) && setNeeds(data))
+      .catch(() => {});
+  }, [currentUser?.id]);
 
   const handleSignOut = () => {
     localStorage.removeItem("token");
@@ -233,6 +218,17 @@ function App() {
         {activeTab === "needs" ? (
           <NeedsBoard
             needs={needs}
+            currentUser={currentUser}
+            onOpenAuth={() => setIsAuthModalOpen(true)}
+            onNeedOffered={(needId, data) =>
+              setNeeds((prev) =>
+                prev.map((n) =>
+                  n._id === needId
+                    ? { ...n, hasOffered: true, offerCount: data.offerCount ?? (n.offerCount || 0) + 1 }
+                    : n
+                )
+              )
+            }
             onOpenCreateNeed={() => {
               if (!currentUser) return setIsAuthModalOpen(true);
               setIsCreateNeedOpen(true);
@@ -341,7 +337,6 @@ function App() {
         isOpen={isCreateNeedOpen}
         onClose={() => setIsCreateNeedOpen(false)}
         onCreateNeed={(newNeed) => setNeeds((prev) => [newNeed, ...prev])}
-        currentUser={currentUser}
       />
 
       <AuthModal

@@ -41,6 +41,19 @@ const needRequestSchema = new mongoose.Schema(
       enum: ["open", "fulfilled", "cancelled"],
       default: "open",
     },
+    offers: [
+      {
+        seller: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "User",
+          required: true,
+        },
+        createdAt: {
+          type: Date,
+          default: Date.now,
+        },
+      },
+    ],
   },
   { timestamps: true }
 );

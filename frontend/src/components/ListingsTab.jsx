@@ -1,5 +1,6 @@
 import React from "react";
 import { ShoppingBag, PlusCircle, Trash2 } from "lucide-react";
+import { apiFetch } from "../utils/api";
 
 const cardStyle = "p-3.5 bg-gray-50 dark:bg-gray-700/50 rounded-2xl border border-gray-200/80 dark:border-gray-600";
 
@@ -23,19 +24,10 @@ const priceText = (item) => {
 export function ListingsTab({ userListings, onClose, onOpenCreateListing, onDeleteListing }) {
   const handleDelete = async (productId) => {
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`/api/products/${productId}`, {
-        method: "DELETE",
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) {
-        const data = await res.json();
-        alert(data.message || "Failed to delete");
-        return;
-      }
+      await apiFetch(`/api/products/${productId}`, { method: "DELETE" });
       onDeleteListing?.(productId);
-    } catch {
-      alert("Could not delete — server may be offline");
+    } catch (err) {
+      alert(err.message || "Could not delete — server may be offline");
     }
   };
 

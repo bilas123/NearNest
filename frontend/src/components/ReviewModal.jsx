@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { X, Star } from "lucide-react";
+import { apiFetch } from "../utils/api";
 
 export function ReviewModal({ isOpen, onClose, order, onReviewSubmitted }) {
   const [rating, setRating] = useState(5);
@@ -15,23 +16,10 @@ export function ReviewModal({ isOpen, onClose, order, onReviewSubmitted }) {
     setError("");
 
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch("/api/reviews", {
+      await apiFetch("/api/reviews", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`,
-        },
-        body: JSON.stringify({
-          orderId: order._id,
-          rating,
-          comment: comment.trim(),
-        }),
+        body: { orderId: order._id, rating, comment: comment.trim() },
       });
-
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.message || "Failed to submit review");
-
       onReviewSubmitted(order._id, rating);
       onClose();
     } catch (err) {

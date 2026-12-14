@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import { Package, Check, Star } from "lucide-react";
 import { ReviewModal } from "./ReviewModal";
+import { apiFetch } from "../utils/api";
 
 const STATUS_COLORS = {
   pending: "bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300",
@@ -24,20 +25,13 @@ export function OrdersTab({ myOrders, sellerRequests, loading, onUpdateOrder, on
 
   // Fetch reviews submitted by this buyer to display rating badges
   useEffect(() => {
-    const token = localStorage.getItem("token");
-    if (!token) return;
-    fetch("/api/reviews/my-reviews", {
-      headers: { Authorization: `Bearer ${token}` },
-    })
-      .then((r) => r.json())
+    if (!localStorage.getItem("token")) return;
+    apiFetch("/api/reviews/my-reviews")
       .then((data) => {
-        if (Array.isArray(data)) {
-          const map = {};
-          data.forEach((rev) => {
-            if (rev.order) map[rev.order] = rev.rating;
-          });
-          setReviewedMap(map);
-        }
+        if (!Array.isArray(data)) return;
+        const map = {};
+        data.forEach((rev) => { if (rev.order) map[rev.order] = rev.rating; });
+        setReviewedMap(map);
       })
       .catch(() => {});
   }, []);
@@ -45,20 +39,13 @@ export function OrdersTab({ myOrders, sellerRequests, loading, onUpdateOrder, on
   // Seller accepts or declines an order (or verifies pickup code to complete)
   const handleAction = async (orderId, status, code = "") => {
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch(`/api/orders/${orderId}/status`, {
+      await apiFetch(`/api/orders/${orderId}/status`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ status, pickupCode: code }),
+        body: { status, pickupCode: code },
       });
-      const data = await res.json();
-      if (!res.ok) {
-        alert(data.message || "Failed to update order");
-        return;
-      }
       onUpdateOrder(orderId, status);
-    } catch {
-      alert("Failed to update order");
+    } catch (err) {
+      alert(err.message || "Failed to update order");
     }
   };
 

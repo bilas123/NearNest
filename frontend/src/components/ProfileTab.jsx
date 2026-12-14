@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Mail, Phone, MapPin, Star, Edit3, Check, X, Compass } from "lucide-react";
 import { LocationPickerModal } from "./LocationPickerModal";
+import { apiFetch } from "../utils/api";
 
 const inputCls = "w-full px-3 py-2 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white text-xs";
 
@@ -17,15 +18,7 @@ export function ProfileTab({ currentUser, onUpdateUser, userListingsCount, myOrd
 
   const updateProfile = async (body, successMsg) => {
     try {
-      const token = localStorage.getItem("token");
-      const res = await fetch("/api/users/profile", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify(body),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.message || "Update failed");
-
+      const data = await apiFetch("/api/users/profile", { method: "PUT", body });
       onUpdateUser({ ...currentUser, ...data.user, location: data.user.address });
       setMessage(successMsg);
       setTimeout(() => setMessage(""), 3000);

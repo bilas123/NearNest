@@ -3,8 +3,7 @@ import { X, User } from "lucide-react";
 import { ListingsTab } from "./ListingsTab";
 import { OrdersTab } from "./OrdersTab";
 import { ProfileTab } from "./ProfileTab";
-
-const cardStyle = "p-3.5 bg-gray-50 dark:bg-gray-700/50 rounded-2xl border border-gray-200/80 dark:border-gray-600";
+import { apiFetch } from "../utils/api";
 
 export function UserDashboardModal({ isOpen, onClose, currentUser, onUpdateUser, products, onOpenCreateListing, onDeleteListing, onReviewSubmitted }) {
   const [activeTab, setActiveTab] = useState("listings");
@@ -14,15 +13,10 @@ export function UserDashboardModal({ isOpen, onClose, currentUser, onUpdateUser,
 
   // Fetch orders when orders tab is active
   useEffect(() => {
-    if (!isOpen || !currentUser || activeTab !== "orders") return;
-    const token = localStorage.getItem("token");
-    if (!token) return;
+    if (!isOpen || !currentUser || activeTab !== "orders" || !localStorage.getItem("token")) return;
 
     setLoading(true);
-    Promise.all([
-      fetch("/api/orders/my-orders", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()),
-      fetch("/api/orders/seller-requests", { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.json()),
-    ])
+    Promise.all([apiFetch("/api/orders/my-orders"), apiFetch("/api/orders/seller-requests")])
       .then(([buyers, sellers]) => {
         setMyOrders(Array.isArray(buyers) ? buyers : []);
         setSellerRequests(Array.isArray(sellers) ? sellers : []);
