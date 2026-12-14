@@ -51,9 +51,10 @@ export function UserDashboardModal({ isOpen, onClose, currentUser, onUpdateUser,
     { key: "profile", label: "Profile", count: null },
   ];
 
-  // Update a single order's status locally after seller action
+  // Update a single order's status locally after seller or buyer action
   const handleUpdateOrder = (orderId, status) => {
     setSellerRequests((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
+    setMyOrders((prev) => prev.map((o) => (o._id === orderId ? { ...o, status } : o)));
   };
 
   return (
