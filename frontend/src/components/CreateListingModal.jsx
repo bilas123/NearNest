@@ -33,7 +33,7 @@ const DEFAULT_IMG = "https://images.unsplash.com/photo-1544716278-ca5e3f4abd8c?w
 const inputCls = "w-full px-3.5 py-2.5 bg-gray-50 dark:bg-gray-700/80 border border-gray-200 dark:border-gray-600 rounded-xl text-gray-900 dark:text-white focus:outline-none focus:border-emerald-500 transition-all text-xs";
 const labelCls = "block text-xs font-semibold text-gray-700 dark:text-gray-200 mb-1";
 
-export function CreateListingModal({ isOpen, onClose, onCreateListing }) {
+export function CreateListingModal({ isOpen, onClose, onCreateListing, buyerCoords }) {
   const [form, setForm] = useState(INIT);
   const [coordinates, setCoordinates] = useState(null);
   const [isMapOpen, setIsMapOpen] = useState(false);
@@ -206,7 +206,7 @@ export function CreateListingModal({ isOpen, onClose, onCreateListing }) {
       <LocationPickerModal
         isOpen={isMapOpen}
         onClose={() => setIsMapOpen(false)}
-        initialCoords={[22.5726, 88.3639]}
+        initialCoords={coordinates ? [coordinates[1], coordinates[0]] : (buyerCoords ? [buyerCoords.latitude, buyerCoords.longitude] : null)}
         onSelectLocation={(data) => { update("location", data.address); setCoordinates(data.coordinates); }}
       />
     </div>

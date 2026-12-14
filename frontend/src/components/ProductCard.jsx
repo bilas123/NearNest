@@ -19,8 +19,11 @@ export function ProductCard({ product, onSelect, onSelectSeller, buyerCoords }) 
     return <span className="font-bold text-gray-900 dark:text-white">₹{product.price}</span>;
   };
 
-  // Dynamic distance calculation using Haversine formula
+  // Prefer backend-calculated geospatial distance; fallback cleanly when needed
   const renderDistance = () => {
+    if (typeof product.distanceKm === "number" && Number.isFinite(product.distanceKm)) {
+      return formatDistance(product.distanceKm) || "Nearby";
+    }
     if (buyerCoords && product.coordinates?.length === 2) {
       const [lon, lat] = product.coordinates;
       const km = getDistanceInKm(buyerCoords.latitude, buyerCoords.longitude, lat, lon);

@@ -15,26 +15,28 @@ L.Icon.Default.mergeOptions({
   shadowUrl: markerShadow,
 });
 
-// Default center: Kolkata (Park Street / Central)
-const DEFAULT_KOLKATA = [22.5726, 88.3639];
+// Broad fallback center only when neither initialCoords nor GPS is available
+const FALLBACK_CENTER = [20.5937, 78.9629];
 
 export function LocationPickerModal({ isOpen, onClose, onSelectLocation, initialCoords }) {
   const mapContainerRef = useRef(null);
   const mapInstanceRef = useRef(null);
   const markerRef = useRef(null);
 
-  const [coords, setCoords] = useState(initialCoords || DEFAULT_KOLKATA);
-  const [address, setAddress] = useState("Detecting location...");
+  const hasInitial = Array.isArray(initialCoords) && initialCoords.length === 2 &&
+    Number.isFinite(Number(initialCoords[0])) && Number.isFinite(Number(initialCoords[1]));
+
+  const [coords, setCoords] = useState(hasInitial ? initialCoords : FALLBACK_CENTER);
+  const [address, setAddress] = useState("Tap map or locate to pick area");
   const [loadingAddr, setLoadingAddr] = useState(false);
   const [locating, setLocating] = useState(false);
 
   const updateAddress = async (lat, lon) => {
     setLoadingAddr(true);
     try {
-      const name = await getAddressFromCoords(lat, lon);
-      setAddress(name);
+      setAddress(await getAddressFromCoords(lat, lon));
     } catch {
-      setAddress(`Location (${lat.toFixed(2)}, ${lon.toFixed(2)})`);
+      setAddress("Selected Pickup Area");
     } finally {
       setLoadingAddr(false);
     }
@@ -43,18 +45,23 @@ export function LocationPickerModal({ isOpen, onClose, onSelectLocation, initial
   useEffect(() => {
     if (!isOpen || !mapContainerRef.current) return;
 
+    let cancelled = false;
+    const startCoords = hasInitial ? initialCoords : FALLBACK_CENTER;
+    const startZoom = hasInitial ? 14 : 5;
+    setCoords(startCoords);
+
     const timer = setTimeout(() => {
-      const [lat, lon] = coords;
-      const map = L.map(mapContainerRef.current).setView([lat, lon], 14);
+      if (cancelled || !mapContainerRef.current) return;
+      const [lat, lon] = startCoords;
+      const map = L.map(mapContainerRef.current).setView([lat, lon], startZoom);
       mapInstanceRef.current = map;
 
       L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-        attribution: '&copy; OpenStreetMap',
+        attribution: "&copy; OpenStreetMap",
       }).addTo(map);
 
       const marker = L.marker([lat, lon], { draggable: true }).addTo(map);
       markerRef.current = marker;
-      updateAddress(lat, lon);
 
       const handleMove = (newLat, newLng) => {
         marker.setLatLng([newLat, newLng]);
@@ -68,10 +75,26 @@ export function LocationPickerModal({ isOpen, onClose, onSelectLocation, initial
         handleMove(mLat, mLng);
       });
 
+      if (hasInitial) {
+        updateAddress(lat, lon);
+      } else {
+        // Auto-center on user's current location when no initial coordinates are supplied
+        getCurrentCoordinates()
+          .then((pos) => {
+            if (cancelled || !mapInstanceRef.current || !markerRef.current) return;
+            mapInstanceRef.current.setView([pos.latitude, pos.longitude], 14);
+            markerRef.current.setLatLng([pos.latitude, pos.longitude]);
+            setCoords([pos.latitude, pos.longitude]);
+            updateAddress(pos.latitude, pos.longitude);
+          })
+          .catch(() => {});
+      }
+
       map.invalidateSize();
     }, 150);
 
     return () => {
+      cancelled = true;
       clearTimeout(timer);
       if (mapInstanceRef.current) {
         mapInstanceRef.current.remove();
@@ -90,8 +113,8 @@ export function LocationPickerModal({ isOpen, onClose, onSelectLocation, initial
         setCoords([pos.latitude, pos.longitude]);
         updateAddress(pos.latitude, pos.longitude);
       }
-    } catch {
-      alert("GPS not available. Please tap on the map to pick your location.");
+    } catch (err) {
+      alert(err?.message || "GPS not available. Please tap on the map to pick your location.");
     } finally {
       setLocating(false);
     }
@@ -113,7 +136,6 @@ export function LocationPickerModal({ isOpen, onClose, onSelectLocation, initial
     <div className="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
       <div className="absolute inset-0" onClick={onClose} />
       <div className="relative w-full max-w-xl bg-white dark:bg-gray-800 rounded-3xl shadow-2xl overflow-hidden z-10 flex flex-col max-h-[90vh]">
-        {/* Header */}
         <div className="p-4 border-b border-gray-100 dark:border-gray-700 flex items-center justify-between">
           <div className="flex items-center space-x-2">
             <MapPin className="w-5 h-5 text-emerald-600" />
@@ -127,7 +149,6 @@ export function LocationPickerModal({ isOpen, onClose, onSelectLocation, initial
           </button>
         </div>
 
-        {/* Map Container */}
         <div className="relative w-full h-80 sm:h-96 bg-gray-100">
           <div ref={mapContainerRef} className="w-full h-full" />
           <button type="button" onClick={handleLocateMe} disabled={locating}
@@ -137,7 +158,6 @@ export function LocationPickerModal({ isOpen, onClose, onSelectLocation, initial
           </button>
         </div>
 
-        {/* Selected Address Display & Confirmation */}
         <div className="p-4 border-t border-gray-100 dark:border-gray-700 bg-gray-50/70 dark:bg-gray-800/90 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex-1">
             <p className="text-[10px] uppercase font-bold text-gray-400">Selected Area</p>

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import { Navbar } from "./components/Navbar";
 import { ProductCard } from "./components/ProductCard";
 import { CategoryFilter } from "./components/CategoryFilter";
@@ -14,7 +14,7 @@ import { UserDashboardModal } from "./components/UserDashboardModal";
 import { FloatingContact } from "./components/FloatingContact";
 import { NestBot } from "./components/NestBot";
 import { AdminModal } from "./components/AdminModal";
-import { getCurrentCoordinates, getDistanceInKm } from "./utils/location";
+import { getCurrentCoordinates } from "./utils/location";
 import { apiFetch } from "./utils/api";
 
 const CATEGORIES = ["All", "Textbooks", "Electronics", "Vehicles", "Clothing", "Hostel Needs", "Rentals", "Donations"];
@@ -49,7 +49,11 @@ function App() {
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAdminOpen, setIsAdminOpen] = useState(false);
   const [sortBy, setSortBy] = useState("default");
+  const [radiusKm, setRadiusKm] = useState("");
   const [buyerCoords, setBuyerCoords] = useState(null);
+  const [locationNotice, setLocationNotice] = useState("");
+  const [locatingUser, setLocatingUser] = useState(false);
+  const geoActiveRef = useRef(false);
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem("nearnest_theme") === "dark");
 
   // Sync theme
@@ -70,6 +74,7 @@ function App() {
           phone: data.user.phone || "",
           address: data.user.address || "",
           location: data.user.address || "College Campus / Local Area",
+          coordinates: data.user.location?.coordinates,
           sellerRating: data.user.sellerRating || 0,
           reviewCount: data.user.reviewCount || 0,
           sellerTrades: data.user.sellerTrades || 0,
@@ -81,8 +86,15 @@ function App() {
       });
   };
 
-  const loadProducts = () =>
-    apiFetch("/api/products")
+  const loadProducts = (geo = null) => {
+    const params = new URLSearchParams();
+    if (geo?.latitude != null && geo?.longitude != null) {
+      params.set("lat", geo.latitude);
+      params.set("lng", geo.longitude);
+      if (geo.radius) params.set("radius", geo.radius);
+    }
+    const qs = params.toString();
+    return apiFetch(`/api/products${qs ? `?${qs}` : ""}`)
       .then((data) => {
         if (!Array.isArray(data)) return;
         setProducts(data);
@@ -90,14 +102,30 @@ function App() {
         setSelectedSeller((s) => (s ? data.find((x) => x._id === s._id) || s : null));
       })
       .catch((e) => console.error("Product load error:", e.message));
+  };
 
   const refreshAfterReview = () => {
-    loadProducts();
+    const geo = sortBy === "distance" && buyerCoords ? { ...buyerCoords, radius: radiusKm } : null;
+    loadProducts(geo);
     loadCurrentUser();
   };
 
   useEffect(() => { loadCurrentUser(); }, []);
   useEffect(() => { loadProducts().finally(() => setLoadingProducts(false)); }, []);
+
+  // Re-query backend when switching to/from Nearest First or changing radius
+  useEffect(() => {
+    if (sortBy === "distance" && buyerCoords) {
+      geoActiveRef.current = true;
+      setLoadingProducts(true);
+      loadProducts({ ...buyerCoords, radius: radiusKm }).finally(() => setLoadingProducts(false));
+    } else if (sortBy !== "distance" && geoActiveRef.current) {
+      geoActiveRef.current = false;
+      setRadiusKm("");
+      setLoadingProducts(true);
+      loadProducts().finally(() => setLoadingProducts(false));
+    }
+  }, [sortBy, buyerCoords, radiusKm]);
 
   // Fetch community needs (includes Authorization header when logged in so offers & hasOffered persist)
   useEffect(() => {
@@ -128,10 +156,9 @@ function App() {
   // Sort products
   const sortedProducts = [...filteredProducts].sort((a, b) => {
     if (sortBy === "distance") {
-      const getDist = (item) => (buyerCoords && item.coordinates?.length === 2)
-        ? (getDistanceInKm(buyerCoords.latitude, buyerCoords.longitude, item.coordinates[1], item.coordinates[0]) ?? 999)
-        : (parseFloat(item.distance) || 999);
-      return getDist(a) - getDist(b);
+      const aDist = typeof a.distanceKm === "number" ? a.distanceKm : 999999;
+      const bDist = typeof b.distanceKm === "number" ? b.distanceKm : 999999;
+      return aDist - bDist;
     }
     if (sortBy === "highest-rated") {
       const aCount = Number(a.reviewCount) || 0;
@@ -148,15 +175,36 @@ function App() {
   });
 
   const handleSortChange = async (val) => {
-    setSortBy(val);
-    if (val === "distance" && !buyerCoords) {
-      try { setBuyerCoords(await getCurrentCoordinates()); } catch { }
+    setLocationNotice("");
+    if (val !== "distance") {
+      setSortBy(val);
+      return;
+    }
+
+    if (buyerCoords) {
+      setSortBy("distance");
+      return;
+    }
+
+    setLocatingUser(true);
+    try {
+      const token = localStorage.getItem("token");
+      const coords = await getCurrentCoordinates(token);
+      setBuyerCoords(coords);
+      setSortBy("distance");
+    } catch (err) {
+      setLocationNotice(err?.message || "Location access is required for Nearest First sorting. Showing default listings.");
+      setSortBy("default");
+    } finally {
+      setLocatingUser(false);
     }
   };
 
   const handleResetFilters = () => {
     setActiveCategory("All");
     setSearchTerm("");
+    setRadiusKm("");
+    setLocationNotice("");
     setSortBy("default");
   };
 
@@ -252,25 +300,47 @@ function App() {
                 </p>
               </div>
 
-              <div className="flex items-center space-x-2.5 self-start sm:self-auto">
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                 <label htmlFor="sort-select" className="text-xs font-medium text-gray-500 dark:text-gray-400 hidden sm:inline">Sort:</label>
                 <select
                   id="sort-select"
                   value={sortBy}
+                  disabled={locatingUser}
                   onChange={(e) => handleSortChange(e.target.value)}
-                  className="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer shadow-2xs"
+                  className="px-3 py-1.5 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 cursor-pointer shadow-2xs disabled:opacity-60"
                 >
                   <option value="default">Featured</option>
-                  <option value="distance">📍 Nearest First</option>
+                  <option value="distance">{locatingUser ? "📍 Detecting..." : "📍 Nearest First"}</option>
                   <option value="highest-rated">⭐ Highest Rated</option>
                   <option value="price-low">₹ Price: Low to High</option>
                   <option value="price-high">₹ Price: High to Low</option>
                 </select>
+                {sortBy === "distance" && buyerCoords && (
+                  <select
+                    aria-label="Search radius"
+                    value={radiusKm}
+                    onChange={(e) => setRadiusKm(e.target.value)}
+                    className="px-2.5 py-1.5 bg-white dark:bg-gray-800 border border-emerald-200 dark:border-emerald-800 rounded-xl text-xs font-semibold text-emerald-700 dark:text-emerald-300 cursor-pointer shadow-2xs"
+                  >
+                    <option value="">Any distance</option>
+                    <option value="2">Within 2 km</option>
+                    <option value="5">Within 5 km</option>
+                    <option value="10">Within 10 km</option>
+                    <option value="25">Within 25 km</option>
+                  </select>
+                )}
                 <span className="text-xs font-medium text-amber-800 dark:text-amber-300 bg-amber-50 dark:bg-amber-950/60 px-2.5 py-1.5 rounded-xl border border-amber-200 dark:border-amber-800/60">
                   {sortedProducts.length} items
                 </span>
               </div>
             </div>
+
+            {locationNotice && (
+              <div className="mb-5 p-3 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl flex items-center justify-between gap-3 text-xs text-amber-900 dark:text-amber-200">
+                <span>{locationNotice}</span>
+                <button onClick={() => setLocationNotice("")} className="font-bold underline shrink-0 cursor-pointer">Dismiss</button>
+              </div>
+            )}
 
             {/* Product Grid */}
             {loadingProducts ? (
@@ -305,6 +375,7 @@ function App() {
       {/* Modals & Drawers */}
       <ProductDetailsModal
         product={selectedProduct}
+        buyerCoords={buyerCoords}
         onClose={() => setSelectedProduct(null)}
         onViewSeller={setSelectedSeller}
         onOpenAuth={() => setIsAuthModalOpen(true)}
@@ -329,6 +400,7 @@ function App() {
 
       <CreateListingModal
         isOpen={isCreateModalOpen}
+        buyerCoords={buyerCoords}
         onClose={() => setIsCreateModalOpen(false)}
         onCreateListing={(newP) => setProducts((prev) => [newP, ...prev])}
       />

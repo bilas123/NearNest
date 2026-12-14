@@ -75,4 +75,7 @@ productSchema.pre("save", function () {
   }
 });
 
+// Geospatial index on [longitude, latitude] coordinates for nearby queries
+productSchema.index({ coordinates: "2dsphere" });
+
 module.exports = mongoose.model("Product", productSchema);

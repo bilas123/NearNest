@@ -6,23 +6,34 @@ const { getSellerReviewStatsMap, getSellerReviewStats } = require("../utils/revi
 
 const router = express.Router();
 
-// Attach live review-based rating & review count to a product response
-function formatProductWithStats(productDoc, statsMap) {
-  const obj = productDoc.toObject();
+// Validate [longitude, latitude] coordinate pair
+function isValidCoords(coords) {
+  if (!Array.isArray(coords) || coords.length !== 2) return false;
+  const lon = Number(coords[0]);
+  const lat = Number(coords[1]);
+  return Number.isFinite(lon) && Number.isFinite(lat) && lon >= -180 && lon <= 180 && lat >= -90 && lat <= 90;
+}
+
+// Attach live review-based rating, review count, and optional distanceKm
+function formatProductWithStats(productDoc, statsMap, distanceKm = null) {
+  const obj = typeof productDoc.toObject === "function" ? productDoc.toObject() : { ...productDoc };
   const sellerId = (obj.seller?._id || obj.seller || "").toString();
   const stats = statsMap[sellerId] || { sellerRating: 0, reviewCount: 0 };
   delete obj.reliabilityScore;
+  delete obj.distanceMeters;
   return {
     ...obj,
     sellerRating: stats.sellerRating,
     reviewCount: stats.reviewCount,
+    ...(distanceKm !== null ? { distanceKm } : {}),
   };
 }
 
-// GET /api/products — get all products (public, no login needed)
+// GET /api/products — get products (supports optional geospatial ?lat=&lng=&radius=km)
 router.get("/", async (req, res) => {
   try {
-    const { category, listingType, search } = req.query;
+    const { category, listingType, search, lat, radius } = req.query;
+    const lng = req.query.lng ?? req.query.lon;
     const filter = { status: "available" };
 
     if (category) filter.category = category;
@@ -35,16 +46,72 @@ router.get("/", async (req, res) => {
       ];
     }
 
+    const hasLat = lat !== undefined && lat !== "";
+    const hasLng = lng !== undefined && lng !== "";
+
+    // Geospatial nearby search when buyer coordinates are provided
+    if (hasLat || hasLng) {
+      const buyerLat = Number(lat);
+      const buyerLng = Number(lng);
+
+      if (
+        !hasLat || !hasLng ||
+        !Number.isFinite(buyerLat) || !Number.isFinite(buyerLng) ||
+        buyerLat < -90 || buyerLat > 90 || buyerLng < -180 || buyerLng > 180
+      ) {
+        return res.status(400).json({ message: "Valid latitude (-90 to 90) and longitude (-180 to 180) are required" });
+      }
+
+      let radiusKm = null;
+      if (radius !== undefined && radius !== "") {
+        radiusKm = Number(radius);
+        if (!Number.isFinite(radiusKm) || radiusKm <= 0) {
+          return res.status(400).json({ message: "Search radius must be a positive number in kilometres" });
+        }
+      }
+
+      // Ensure 2dsphere index is ready before running $geoNear
+      await Product.init();
+
+      const geoNearStage = {
+        near: { type: "Point", coordinates: [buyerLng, buyerLat] },
+        distanceField: "distanceMeters",
+        spherical: true,
+        query: filter,
+        ...(radiusKm ? { maxDistance: radiusKm * 1000 } : {}),
+      };
+
+      const geoDocs = await Product.aggregate([{ $geoNear: geoNearStage }]);
+      await Product.populate(geoDocs, { path: "seller", select: "name email" });
+
+      // When no radius cutoff is set, append items without coordinates at the end
+      let unlocatedDocs = [];
+      if (!radiusKm) {
+        const locatedIds = geoDocs.map((d) => d._id);
+        unlocatedDocs = await Product.find({ ...filter, _id: { $nin: locatedIds } })
+          .populate("seller", "name email")
+          .sort({ createdAt: -1 });
+      }
+
+      const allDocs = [...geoDocs, ...unlocatedDocs];
+      const sellerIds = allDocs.map((p) => p.seller?._id || p.seller);
+      const statsMap = await getSellerReviewStatsMap(sellerIds);
+
+      const results = [
+        ...geoDocs.map((d) => formatProductWithStats(d, statsMap, Number((d.distanceMeters / 1000).toFixed(2)))),
+        ...unlocatedDocs.map((d) => formatProductWithStats(d, statsMap, null)),
+      ];
+      return res.json(results);
+    }
+
+    // Standard browse query (newest first)
     const products = await Product.find(filter)
       .populate("seller", "name email")
       .sort({ createdAt: -1 });
 
-    // Single aggregation query to fetch review stats for all sellers in this list
     const sellerIds = products.map((p) => p.seller?._id || p.seller);
     const statsMap = await getSellerReviewStatsMap(sellerIds);
-    const productsWithStats = products.map((p) => formatProductWithStats(p, statsMap));
-
-    res.json(productsWithStats);
+    res.json(products.map((p) => formatProductWithStats(p, statsMap)));
   } catch (error) {
     console.error("Get products error:", error.message);
     res.status(500).json({ message: "Server error" });
@@ -83,7 +150,10 @@ router.post("/", auth, async (req, res) => {
       return res.status(400).json({ message: "Title, description, listing type, and category are required" });
     }
 
-    // Process up to 5 images
+    if (coordinates !== undefined && coordinates !== null && !isValidCoords(coordinates)) {
+      return res.status(400).json({ message: "Invalid coordinates format; expected [longitude, latitude]" });
+    }
+
     const rawImages = Array.isArray(images) && images.length > 0
       ? images
       : (image ? [image] : []);
@@ -98,7 +168,7 @@ router.post("/", auth, async (req, res) => {
       category,
       condition,
       location,
-      coordinates: Array.isArray(coordinates) && coordinates.length === 2 ? coordinates : undefined,
+      coordinates: isValidCoords(coordinates) ? [Number(coordinates[0]), Number(coordinates[1])] : undefined,
       image: productImages[0] || "",
       images: productImages,
     });
@@ -135,7 +205,17 @@ router.put("/:id", auth, async (req, res) => {
       return res.status(403).json({ message: "You can only edit your own listings" });
     }
 
-    const updates = req.body;
+    const updates = { ...req.body };
+    if (updates.coordinates !== undefined) {
+      if (updates.coordinates === null) {
+        updates.coordinates = undefined;
+      } else if (!isValidCoords(updates.coordinates)) {
+        return res.status(400).json({ message: "Invalid coordinates format; expected [longitude, latitude]" });
+      } else {
+        updates.coordinates = [Number(updates.coordinates[0]), Number(updates.coordinates[1])];
+      }
+    }
+
     Object.assign(product, updates);
     await product.save();
 

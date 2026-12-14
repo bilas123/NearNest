@@ -145,7 +145,11 @@ export function ProfileTab({ currentUser, onUpdateUser, userListingsCount, myOrd
       <LocationPickerModal
         isOpen={isMapOpen}
         onClose={() => setIsMapOpen(false)}
-        initialCoords={[22.5726, 88.3639]}
+        initialCoords={
+          currentUser?.coordinates?.length === 2 && (currentUser.coordinates[0] !== 0 || currentUser.coordinates[1] !== 0)
+            ? [currentUser.coordinates[1], currentUser.coordinates[0]]
+            : null
+        }
         onSelectLocation={handleMapSelect}
       />
     </div>
