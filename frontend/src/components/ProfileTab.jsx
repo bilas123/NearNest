@@ -127,7 +127,11 @@ export function ProfileTab({ currentUser, onUpdateUser, userListingsCount, myOrd
             <div className="flex items-center space-x-2.5"><MapPin className="w-4 h-4 text-emerald-600" /><span>{currentUser?.address || currentUser?.location || "Campus Area"}</span></div>
             <div className="flex items-center space-x-2.5">
               <Star className="w-4 h-4 text-amber-500 fill-amber-500" />
-              <span>{currentUser?.sellerTrades > 0 ? `Rating: ★ ${currentUser.sellerRating || 5.0} • ${currentUser.sellerTrades} trades` : "New Member • No trades yet"}</span>
+              <span>
+                {currentUser?.reviewCount > 0
+                  ? `Rating: ★ ${Number(currentUser.sellerRating).toFixed(1)} • ${currentUser.reviewCount} ${currentUser.reviewCount === 1 ? "review" : "reviews"}`
+                  : "New Neighbor — No reviews yet"}
+              </span>
             </div>
           </div>
         </div>

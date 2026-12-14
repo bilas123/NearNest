@@ -2,8 +2,22 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Product = require("../models/product");
 const auth = require("../middleware/auth");
+const { getSellerReviewStatsMap, getSellerReviewStats } = require("../utils/reviewStats");
 
 const router = express.Router();
+
+// Attach live review-based rating & review count to a product response
+function formatProductWithStats(productDoc, statsMap) {
+  const obj = productDoc.toObject();
+  const sellerId = (obj.seller?._id || obj.seller || "").toString();
+  const stats = statsMap[sellerId] || { sellerRating: 0, reviewCount: 0 };
+  delete obj.reliabilityScore;
+  return {
+    ...obj,
+    sellerRating: stats.sellerRating,
+    reviewCount: stats.reviewCount,
+  };
+}
 
 // GET /api/products — get all products (public, no login needed)
 router.get("/", async (req, res) => {
@@ -25,7 +39,12 @@ router.get("/", async (req, res) => {
       .populate("seller", "name email")
       .sort({ createdAt: -1 });
 
-    res.json(products);
+    // Single aggregation query to fetch review stats for all sellers in this list
+    const sellerIds = products.map((p) => p.seller?._id || p.seller);
+    const statsMap = await getSellerReviewStatsMap(sellerIds);
+    const productsWithStats = products.map((p) => formatProductWithStats(p, statsMap));
+
+    res.json(productsWithStats);
   } catch (error) {
     console.error("Get products error:", error.message);
     res.status(500).json({ message: "Server error" });
@@ -46,7 +65,9 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ message: "Product not found" });
     }
 
-    res.json(product);
+    const sellerId = product.seller?._id || product.seller;
+    const statsMap = await getSellerReviewStatsMap([sellerId]);
+    res.json(formatProductWithStats(product, statsMap));
   } catch (error) {
     console.error("Get product error:", error.message);
     res.status(500).json({ message: "Server error" });
@@ -61,17 +82,6 @@ router.post("/", auth, async (req, res) => {
     if (!title || !description || !listingType || !category) {
       return res.status(400).json({ message: "Title, description, listing type, and category are required" });
     }
-
-    const Order = require("../models/order");
-    const Review = require("../models/review");
-
-    // Dynamic seller trade reputation
-    const sellerTrades = await Order.countDocuments({ seller: req.user._id, status: "completed" });
-    const reviews = await Review.find({ seller: req.user._id });
-    const sellerRating = reviews.length
-      ? Number((reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1))
-      : 0;
-    const reliabilityScore = sellerTrades > 0 ? "100%" : "New Seller";
 
     // Process up to 5 images
     const rawImages = Array.isArray(images) && images.length > 0
@@ -91,12 +101,17 @@ router.post("/", auth, async (req, res) => {
       coordinates: Array.isArray(coordinates) && coordinates.length === 2 ? coordinates : undefined,
       image: productImages[0] || "",
       images: productImages,
-      sellerTrades,
-      sellerRating,
-      reliabilityScore,
     });
 
-    res.status(201).json(product);
+    const stats = await getSellerReviewStats(req.user._id);
+    const productObj = product.toObject();
+    delete productObj.reliabilityScore;
+
+    res.status(201).json({
+      ...productObj,
+      sellerRating: stats.sellerRating,
+      reviewCount: stats.reviewCount,
+    });
   } catch (error) {
     console.error("Create product error:", error);
     res.status(500).json({ message: error.message || "Failed to create product" });

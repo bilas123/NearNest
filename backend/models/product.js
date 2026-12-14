@@ -52,15 +52,12 @@ const productSchema = new mongoose.Schema({
   },
   sellerRating: {
     type: Number,
-    default: 0,
   },
   sellerTrades: {
     type: Number,
-    default: 0,
   },
   reliabilityScore: {
     type: String,
-    default: "New Seller",
   },
   status: {
     type: String,

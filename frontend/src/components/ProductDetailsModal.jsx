@@ -185,10 +185,10 @@ export function ProductDetailsModal({ product, onClose, onViewSeller, onOpenAuth
                 <div>
                   <p className="text-xs font-bold text-gray-900 dark:text-white">{sellerName}</p>
                   <p className="text-[10px] text-gray-400">
-                    {product.sellerTrades > 0 ? (
-                      `★ ${product.sellerRating || "5.0"} • ${product.sellerTrades} trades`
+                    {product.reviewCount > 0 ? (
+                      `★ ${Number(product.sellerRating).toFixed(1)} • ${product.reviewCount} ${product.reviewCount === 1 ? "review" : "reviews"}`
                     ) : (
-                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">New Seller • No trades yet</span>
+                      <span className="text-emerald-600 dark:text-emerald-400 font-medium">New Neighbor — No reviews yet</span>
                     )}
                   </p>
                 </div>

@@ -58,12 +58,11 @@ function App() {
     localStorage.setItem("nearnest_theme", isDarkMode ? "dark" : "light");
   }, [isDarkMode]);
 
-  // Check auth session
-  useEffect(() => {
+  const loadCurrentUser = () => {
     const token = localStorage.getItem("token");
-    if (!token) return;
+    if (!token) return Promise.resolve();
 
-    fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
+    return fetch("/api/auth/me", { headers: { Authorization: `Bearer ${token}` } })
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => {
         if (data?.user) {
@@ -74,8 +73,8 @@ function App() {
             phone: data.user.phone || "",
             address: data.user.address || "",
             location: data.user.address || "College Campus / Local Area",
-            reliabilityScore: data.user.reliabilityScore || "New Seller",
             sellerRating: data.user.sellerRating || 0,
+            reviewCount: data.user.reviewCount || 0,
             sellerTrades: data.user.sellerTrades || 0,
           });
         }
@@ -84,15 +83,34 @@ function App() {
         localStorage.removeItem("token");
         setCurrentUser(null);
       });
+  };
+
+  const loadProducts = () => {
+    return fetch("/api/products")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((data) => {
+        if (!Array.isArray(data)) return;
+        setProducts(data);
+        setSelectedProduct((prev) => (prev ? data.find((p) => p._id === prev._id) || prev : null));
+        setSelectedSeller((prev) => (prev ? data.find((p) => p._id === prev._id) || prev : null));
+      })
+      .catch((e) => console.error("Product load error:", e.message));
+  };
+
+  // Refresh products and user profile after a new buyer review is submitted
+  const refreshAfterReview = () => {
+    loadProducts();
+    loadCurrentUser();
+  };
+
+  // Check auth session
+  useEffect(() => {
+    loadCurrentUser();
   }, []);
 
   // Fetch catalog products
   useEffect(() => {
-    fetch("/api/products")
-      .then((r) => (r.ok ? r.json() : []))
-      .then((data) => Array.isArray(data) && setProducts(data))
-      .catch((e) => console.error("Product load error:", e.message))
-      .finally(() => setLoadingProducts(false));
+    loadProducts().finally(() => setLoadingProducts(false));
   }, []);
 
   // Fetch community needs
@@ -130,7 +148,15 @@ function App() {
         : (parseFloat(item.distance) || 999);
       return getDist(a) - getDist(b);
     }
-    if (sortBy === "reliability") return (parseFloat(b.reliabilityScore) || 0) - (parseFloat(a.reliabilityScore) || 0);
+    if (sortBy === "highest-rated") {
+      const aCount = Number(a.reviewCount) || 0;
+      const bCount = Number(b.reviewCount) || 0;
+      // Sellers with reviews always appear above sellers with no reviews
+      if ((bCount > 0) !== (aCount > 0)) return bCount > 0 ? 1 : -1;
+      const ratingDiff = (Number(b.sellerRating) || 0) - (Number(a.sellerRating) || 0);
+      if (ratingDiff !== 0) return ratingDiff;
+      return bCount - aCount;
+    }
     if (sortBy === "price-low") return a.price - b.price;
     if (sortBy === "price-high") return b.price - a.price;
     return 0;
@@ -240,7 +266,7 @@ function App() {
                 >
                   <option value="default">Featured</option>
                   <option value="distance">📍 Nearest First</option>
-                  <option value="reliability">⭐ Highest Reliability</option>
+                  <option value="highest-rated">⭐ Highest Rated</option>
                   <option value="price-low">₹ Price: Low to High</option>
                   <option value="price-high">₹ Price: High to Low</option>
                 </select>
@@ -302,6 +328,7 @@ function App() {
         products={products}
         onOpenCreateListing={() => setIsCreateModalOpen(true)}
         onDeleteListing={(id) => setProducts((prev) => prev.filter((p) => p._id !== id))}
+        onReviewSubmitted={refreshAfterReview}
       />
 
       <CreateListingModal

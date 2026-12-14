@@ -4,6 +4,7 @@ const jwt = require("jsonwebtoken");
 const User = require("../models/user");
 const sendEmail = require("../utils/sendemail");
 const auth = require("../middleware/auth");
+const { getSellerReviewStats } = require("../utils/reviewStats");
 
 const router = express.Router();
 
@@ -97,7 +98,7 @@ router.post("/verify-otp", async (req, res) => {
     res.status(200).json({
       message: "Email verified successfully",
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: { id: user._id, name: user.name, email: user.email, sellerRating: 0, reviewCount: 0 },
     });
   } catch (error) {
     console.error("OTP verification error:", error.message);
@@ -184,10 +185,18 @@ router.post("/login", async (req, res) => {
       expiresIn: "7d",
     });
 
+    const stats = await getSellerReviewStats(user._id);
+
     res.status(200).json({
       message: "Login successful",
       token,
-      user: { id: user._id, name: user.name, email: user.email },
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        sellerRating: stats.sellerRating,
+        reviewCount: stats.reviewCount,
+      },
     });
   } catch (error) {
     console.error("Login error:", error.message);
@@ -195,24 +204,20 @@ router.post("/login", async (req, res) => {
   }
 });
 
-// GET /api/auth/me — get current logged-in user with dynamic reputation (protected)
+// GET /api/auth/me — get current logged-in user with live review stats (protected)
 router.get("/me", auth, async (req, res) => {
   try {
     const Order = require("../models/order");
-    const Review = require("../models/review");
 
     const sellerTrades = await Order.countDocuments({ seller: req.user._id, status: "completed" });
-    const reviews = await Review.find({ seller: req.user._id });
-    const sellerRating = reviews.length
-      ? Number((reviews.reduce((acc, r) => acc + r.rating, 0) / reviews.length).toFixed(1))
-      : 0;
+    const stats = await getSellerReviewStats(req.user._id);
 
     res.json({
       user: {
         ...req.user.toObject(),
         sellerTrades,
-        sellerRating,
-        reliabilityScore: sellerTrades > 0 ? "100%" : "New Seller",
+        sellerRating: stats.sellerRating,
+        reviewCount: stats.reviewCount,
       },
     });
   } catch {

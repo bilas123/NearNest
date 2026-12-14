@@ -17,7 +17,7 @@ const formatDate = (dateStr) => {
   return new Date(dateStr).toLocaleDateString("en-IN", { day: "numeric", month: "short" });
 };
 
-export function OrdersTab({ myOrders, sellerRequests, loading, onUpdateOrder }) {
+export function OrdersTab({ myOrders, sellerRequests, loading, onUpdateOrder, onReviewSubmitted }) {
   const [selectedOrderForReview, setSelectedOrderForReview] = useState(null);
   const [reviewedMap, setReviewedMap] = useState({});
   const [pickupInput, setPickupInput] = useState({});
@@ -64,6 +64,7 @@ export function OrdersTab({ myOrders, sellerRequests, loading, onUpdateOrder }) 
 
   const handleReviewSuccess = (orderId, rating) => {
     setReviewedMap((prev) => ({ ...prev, [orderId]: rating }));
+    onReviewSubmitted?.();
   };
 
   if (loading) {

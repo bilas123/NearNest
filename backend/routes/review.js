@@ -81,14 +81,14 @@ router.get("/seller/:sellerId", async (req, res) => {
       .sort({ createdAt: -1 });
 
     const totalReviews = reviews.length;
-    const averageRating = totalReviews
-      ? (reviews.reduce((acc, r) => acc + r.rating, 0) / totalReviews).toFixed(1)
-      : "5.0";
+    const averageRating = totalReviews > 0
+      ? Number((reviews.reduce((acc, r) => acc + r.rating, 0) / totalReviews).toFixed(1))
+      : 0;
 
     res.json({
       reviews,
       totalReviews,
-      averageRating: Number(averageRating),
+      averageRating,
     });
   } catch (error) {
     console.error("Get seller reviews error:", error.message);

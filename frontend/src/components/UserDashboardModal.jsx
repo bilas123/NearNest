@@ -6,7 +6,7 @@ import { ProfileTab } from "./ProfileTab";
 
 const cardStyle = "p-3.5 bg-gray-50 dark:bg-gray-700/50 rounded-2xl border border-gray-200/80 dark:border-gray-600";
 
-export function UserDashboardModal({ isOpen, onClose, currentUser, onUpdateUser, products, onOpenCreateListing, onDeleteListing }) {
+export function UserDashboardModal({ isOpen, onClose, currentUser, onUpdateUser, products, onOpenCreateListing, onDeleteListing, onReviewSubmitted }) {
   const [activeTab, setActiveTab] = useState("listings");
   const [myOrders, setMyOrders] = useState([]);
   const [sellerRequests, setSellerRequests] = useState([]);
@@ -77,10 +77,10 @@ export function UserDashboardModal({ isOpen, onClose, currentUser, onUpdateUser,
               <div>
                 <h3 className="font-bold text-gray-900 dark:text-white text-sm">{user.name}</h3>
                 <p className="text-[11px] text-gray-500">
-                  {user.sellerTrades > 0 ? (
-                    `★ ${user.sellerRating || "5.0"} • ${user.reliabilityScore || "100%"} (${user.sellerTrades} trades)`
+                  {user.reviewCount > 0 ? (
+                    `★ ${Number(user.sellerRating).toFixed(1)} • ${user.reviewCount} ${user.reviewCount === 1 ? "review" : "reviews"}`
                   ) : (
-                    "New Member • No trades yet"
+                    "New Neighbor — No reviews yet"
                   )}
                 </p>
               </div>
@@ -110,7 +110,13 @@ export function UserDashboardModal({ isOpen, onClose, currentUser, onUpdateUser,
           )}
 
           {activeTab === "orders" && (
-            <OrdersTab myOrders={myOrders} sellerRequests={sellerRequests} loading={loading} onUpdateOrder={handleUpdateOrder} />
+            <OrdersTab
+              myOrders={myOrders}
+              sellerRequests={sellerRequests}
+              loading={loading}
+              onUpdateOrder={handleUpdateOrder}
+              onReviewSubmitted={onReviewSubmitted}
+            />
           )}
 
           {activeTab === "profile" && (

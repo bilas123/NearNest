@@ -103,7 +103,7 @@ export function ProductCard({ product, onSelect, onSelectSeller, buyerCoords }) 
         {/* Location & Seller Reliability */}
         <p className="text-xs text-gray-500 dark:text-gray-400 mt-0.5 mb-1.5">{product.location}</p>
 
-        {/* Seller Reliability Badge (Clickable) */}
+        {/* Seller Rating Badge (Clickable) */}
         <div
           onClick={(e) => {
             if (onSelectSeller) {
@@ -112,21 +112,21 @@ export function ProductCard({ product, onSelect, onSelectSeller, buyerCoords }) 
             }
           }}
           className="inline-flex items-center space-x-1.5 text-[11px] mb-3 p-1 -ml-1 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700/60 transition-colors cursor-pointer w-fit"
-          title="Click to view seller reliability score"
+          title="Click to view seller reviews"
         >
-          {product.sellerTrades > 0 ? (
+          {product.reviewCount > 0 ? (
             <>
               <span className="flex items-center text-amber-500 font-bold">
-                ★ {product.sellerRating || "5.0"}
+                ★ {Number(product.sellerRating).toFixed(1)}
               </span>
               <span className="text-gray-300 dark:text-gray-600">•</span>
               <span className="text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-emerald-200/60 dark:border-emerald-800/60">
-                {product.reliabilityScore || "100%"} ({product.sellerTrades} trades)
+                {product.reviewCount} {product.reviewCount === 1 ? "review" : "reviews"}
               </span>
             </>
           ) : (
             <span className="text-gray-500 dark:text-gray-400 bg-gray-100 dark:bg-gray-700/60 px-2 py-0.5 rounded text-[10px] font-semibold border border-gray-200 dark:border-gray-600">
-              New Seller • No trades yet
+              New Neighbor — No reviews yet
             </span>
           )}
         </div>

@@ -53,8 +53,8 @@ export function AuthModal({ isOpen, onClose, onAuthSuccess }) {
       name: data.user?.name || form.name,
       email: data.user?.email || form.email,
       location: form.location?.trim() || "Campus Member",
-      reliabilityScore: data.user?.reliabilityScore || "New Seller",
       sellerRating: data.user?.sellerRating || 0,
+      reviewCount: data.user?.reviewCount || 0,
       sellerTrades: data.user?.sellerTrades || 0,
     });
     resetAndClose();
