@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { X, Star, CheckCircle, MapPin, User } from "lucide-react";
+import { apiFetch } from "../utils/api";
 
 export function SellerProfileModal({ seller, isOpen, onClose }) {
   const [reviews, setReviews] = useState([]);
@@ -21,8 +22,7 @@ export function SellerProfileModal({ seller, isOpen, onClose }) {
     }
 
     setLoading(true);
-    fetch(`/api/reviews/seller/${sellerId}`)
-      .then((res) => (res.ok ? res.json() : { reviews: [], averageRating: 0, totalReviews: 0 }))
+    apiFetch(`/api/reviews/seller/${sellerId}`)
       .then((data) => {
         const list = Array.isArray(data.reviews) ? data.reviews : [];
         setReviews(list);

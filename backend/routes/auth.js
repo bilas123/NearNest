@@ -2,6 +2,7 @@ const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
 const User = require("../models/user");
+const Order = require("../models/order");
 const sendEmail = require("../utils/sendemail");
 const auth = require("../middleware/auth");
 const { getSellerReviewStats } = require("../utils/reviewStats");
@@ -11,6 +12,15 @@ const router = express.Router();
 // Helper — generate a random 6-digit OTP
 function generateOTP() {
   return Math.floor(100000 + Math.random() * 900000).toString();
+}
+
+// Helper — send OTP email with consistent NearNest formatting
+async function sendOtpEmail(email, name, otp, label = "Your verification code is") {
+  await sendEmail(
+    email,
+    "NearNest — Verify your email",
+    `Hi ${name},\n\n${label}: ${otp}\n\nThis code expires in 10 minutes.\n\n— NearNest`
+  );
 }
 
 // POST /api/auth/register
@@ -49,11 +59,7 @@ router.post("/register", async (req, res) => {
     });
 
     // Send OTP email
-    await sendEmail(
-      email,
-      "NearNest — Verify your email",
-      `Hi ${name},\n\nYour verification code is: ${otp}\n\nThis code expires in 10 minutes.\n\n— NearNest`
-    );
+    await sendOtpEmail(email, name, otp);
 
     res.status(200).json({ message: "OTP sent to your email", email });
   } catch (error) {
@@ -131,11 +137,7 @@ router.post("/resend-otp", async (req, res) => {
     await user.save();
 
     // Send email
-    await sendEmail(
-      email,
-      "NearNest — Verify your email",
-      `Hi ${user.name},\n\nYour new verification code is: ${otp}\n\nThis code expires in 10 minutes.\n\n— NearNest`
-    );
+    await sendOtpEmail(email, user.name, otp, "Your new verification code is");
 
     res.status(200).json({ message: "Fresh OTP sent to your email" });
   } catch (error) {
@@ -163,6 +165,10 @@ router.post("/login", async (req, res) => {
       return res.status(400).json({ message: "Invalid Password" });
     }
 
+    if (user.isBlocked) {
+      return res.status(403).json({ message: "Account has been blocked by an administrator" });
+    }
+
     // If account not verified yet, send fresh OTP to email and prompt them to enter it
     if (!user.isVerified) {
       const otp = generateOTP();
@@ -170,11 +176,7 @@ router.post("/login", async (req, res) => {
       user.otpExpires = new Date(Date.now() + 10 * 60 * 1000);
       await user.save();
 
-      await sendEmail(
-        user.email,
-        "NearNest — Verify your email",
-        `Hi ${user.name},\n\nYour verification code is: ${otp}\n\nThis code expires in 10 minutes.\n\n— NearNest`
-      );
+      await sendOtpEmail(user.email, user.name, otp);
 
       return res.status(403).json({
         message: "Account not verified. A fresh OTP has been sent to your email.",
@@ -207,8 +209,6 @@ router.post("/login", async (req, res) => {
 // GET /api/auth/me — get current logged-in user with live review stats (protected)
 router.get("/me", auth, async (req, res) => {
   try {
-    const Order = require("../models/order");
-
     const sellerTrades = await Order.countDocuments({ seller: req.user._id, status: "completed" });
     const stats = await getSellerReviewStats(req.user._id);
 

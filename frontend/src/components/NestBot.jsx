@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Bot, Sparkles, Send, X, RotateCcw } from "lucide-react";
+import { apiFetch } from "../utils/api";
 
 const QUICK_PROMPTS = [
   "How does renting work?",
@@ -36,12 +37,7 @@ export function NestBot() {
     setLoading(true);
 
     try {
-      const res = await fetch("/api/ai/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message: text }),
-      });
-      const data = await res.json();
+      const data = await apiFetch("/api/ai/chat", { method: "POST", body: { message: text } });
       setMessages((prev) => [
         ...prev,
         { sender: "bot", text: data.reply || "I'm having a little trouble connecting right now." },

@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { X, ShieldCheck, Users, Package, ShoppingBag, Radio } from "lucide-react";
+import { apiFetch } from "../utils/api";
 
 export function AdminModal({ isOpen, onClose }) {
   const [data, setData] = useState(null);
@@ -8,9 +9,8 @@ export function AdminModal({ isOpen, onClose }) {
   useEffect(() => {
     if (!isOpen) return;
     setLoading(true);
-    fetch("/api/admin/stats")
-      .then((res) => res.json())
-      .then((json) => setData(json))
+    apiFetch("/api/admin/stats")
+      .then(setData)
       .catch(() => setData(null))
       .finally(() => setLoading(false));
   }, [isOpen]);

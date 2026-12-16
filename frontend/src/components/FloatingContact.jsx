@@ -48,7 +48,7 @@ export function FloatingContact() {
                   <MapPin className="w-3.5 h-3.5 text-amber-500" /><span>Pickup Zones:</span>
                 </div>
                 <ul className="list-disc list-inside text-[11px] text-gray-500 dark:text-gray-400 pl-1 space-y-0.5">
-                  {PICKUP_ZONES.map((zone) => <li key={zone}>{zone}</li>)}``
+                  {PICKUP_ZONES.map((zone) => <li key={zone}>{zone}</li>)}
                 </ul>
               </div>
 
