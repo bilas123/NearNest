@@ -70,7 +70,7 @@ export function Footer({ onOpenAdmin }) {
               onClick={onOpenAdmin}
               className="text-emerald-600 dark:text-emerald-400 font-bold hover:underline cursor-pointer"
             >
-              Lab Admin View ↗
+              Lab Admin Panel ↗
             </button>
             <span>•</span>
             <p>Built by TYPICAL-CHAPRIS 🃏</p>

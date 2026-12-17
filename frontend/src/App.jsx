@@ -13,7 +13,7 @@ import { SellerProfileModal } from "./components/SellerProfileModal";
 import { UserDashboardModal } from "./components/UserDashboardModal";
 import { FloatingContact } from "./components/FloatingContact";
 import { NestBot } from "./components/NestBot";
-import { AdminModal } from "./components/AdminModal";
+import { AdminPage } from "./components/AdminPage";
 import { getCurrentCoordinates } from "./utils/location";
 import { apiFetch } from "./utils/api";
 
@@ -47,7 +47,9 @@ function App() {
   const [isDashboardOpen, setIsDashboardOpen] = useState(false);
   const [currentUser, setCurrentUser] = useState(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
-  const [isAdminOpen, setIsAdminOpen] = useState(false);
+  const [isAdminView, setIsAdminView] = useState(
+    () => window.location.pathname === "/admin" || window.location.hash === "#admin"
+  );
   const [sortBy, setSortBy] = useState("default");
   const [radiusKm, setRadiusKm] = useState("");
   const [buyerCoords, setBuyerCoords] = useState(null);
@@ -55,6 +57,16 @@ function App() {
   const [locatingUser, setLocatingUser] = useState(false);
   const geoActiveRef = useRef(false);
   const [isDarkMode, setIsDarkMode] = useState(() => localStorage.getItem("nearnest_theme") === "dark");
+
+  useEffect(() => {
+    const syncAdminView = () => setIsAdminView(window.location.pathname === "/admin" || window.location.hash === "#admin");
+    window.addEventListener("hashchange", syncAdminView);
+    window.addEventListener("popstate", syncAdminView);
+    return () => {
+      window.removeEventListener("hashchange", syncAdminView);
+      window.removeEventListener("popstate", syncAdminView);
+    };
+  }, []);
 
   // Sync theme
   useEffect(() => {
@@ -217,6 +229,24 @@ function App() {
     }
   };
 
+  const openAdminPage = () => {
+    window.location.hash = "admin";
+    setIsAdminView(true);
+  };
+
+  const closeAdminPage = () => {
+    if (window.location.pathname === "/admin") {
+      window.history.pushState({}, "", "/");
+    } else {
+      window.location.hash = "";
+    }
+    setIsAdminView(false);
+  };
+
+  if (isAdminView) {
+    return <AdminPage onExit={closeAdminPage} />;
+  }
+
   return (
     <div className={`min-h-screen transition-colors duration-200 ${isDarkMode ? "bg-gray-900 text-gray-100" : "bg-gray-50/50 text-gray-900"}`}>
       <Navbar
@@ -226,7 +256,6 @@ function App() {
         onSignOut={handleSignOut}
         onSelectCategory={handleNavSelect}
         onOpenDashboard={() => setIsDashboardOpen(true)}
-        onOpenAdmin={() => setIsAdminOpen(true)}
         isDarkMode={isDarkMode}
         onToggleDarkMode={() => setIsDarkMode((prev) => !prev)}
       />
@@ -417,8 +446,7 @@ function App() {
         onAuthSuccess={(user) => setCurrentUser(user)}
       />
 
-      <Footer onOpenAdmin={() => setIsAdminOpen(true)} />
-      <AdminModal isOpen={isAdminOpen} onClose={() => setIsAdminOpen(false)} />
+      <Footer onOpenAdmin={openAdminPage} />
       <FloatingContact />
       <NestBot />
     </div>

@@ -1,16 +1,19 @@
-// Shared fetch helper: automatically attaches JSON headers, JWT token, and parses errors
+// Shared fetch helper: attaches JSON headers, JWT token (or custom token), and parses errors
 export async function apiFetch(url, options = {}) {
-  const token = localStorage.getItem("token");
+  const { token: customToken, ...fetchOptions } = options;
+  const token = customToken !== undefined ? customToken : localStorage.getItem("token");
   const headers = {
-    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(fetchOptions.body ? { "Content-Type": "application/json" } : {}),
     ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    ...options.headers,
+    ...fetchOptions.headers,
   };
 
   const res = await fetch(url, {
-    ...options,
+    ...fetchOptions,
     headers,
-    body: options.body && typeof options.body !== "string" ? JSON.stringify(options.body) : options.body,
+    body: fetchOptions.body && typeof fetchOptions.body !== "string"
+      ? JSON.stringify(fetchOptions.body)
+      : fetchOptions.body,
   });
 
   const data = await res.json().catch(() => ({}));
